@@ -111,6 +111,7 @@ if System.get_env("ATDD") == "true" do
           |> Browser.click("#save-#{r.id}")
           |> assert_has(row, text: text)
           |> Browser.reload_page()
+          |> assert_has("[data-phx-main].phx-connected")
           |> assert_has(row, text: text)
 
         assert Repo.reload!(r).followup_owner_id == tor.id
@@ -162,6 +163,7 @@ if System.get_env("ATDD") == "true" do
         v =
           v
           |> Browser.reload_page()
+          |> assert_has("[data-phx-main].phx-connected")
           |> assert_has("#note-#{n.id}")
           |> refute_has("#contact-#{late.id}")
           |> fill_in("#note-text-#{blocked.id}", note, with: "Stale")
