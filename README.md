@@ -50,7 +50,7 @@ carry this tested security baseline through the normal CI and staging checks.
 
 ## Stack
 
-- Elixir 1.20.2 / Erlang OTP 29
+- Elixir 1.20.5 / Erlang OTP 29
 - Phoenix 1.8 and Phoenix LiveView 1.2
 - PostgreSQL 18
 - Tailwind CSS 4 through Phoenix's Tailwind integration

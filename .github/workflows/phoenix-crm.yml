@@ -8,11 +8,11 @@ on:
       elixir-version:
         description: Elixir version
         type: string
-        default: "1.20.2"
+        default: "1.20.5"
       otp-version:
         description: Erlang/OTP version
         type: string
-        default: "29.0.3"
+        default: "29.2.1"
       run-acceptance:
         description: Run the consumer's mix test.atdd alias and retain evidence
         type: boolean
