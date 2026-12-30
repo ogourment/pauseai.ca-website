@@ -18,12 +18,20 @@ defmodule PauseAiCaWeb.AtddEvidence do
     end
   end
 
-  def capture_full_page(conn, filename) do
+  def capture_full_page(conn, filename, opts \\ []) do
+    # With JavaScript disabled, Chromium never runs animation callbacks. Flush
+    # layout only inside the capture script. Page scripts stay disabled.
+    layout =
+      if opts[:java_script_enabled] == false do
+        "const requestAnimationFrame = fn => { document.documentElement.getBoundingClientRect(); fn() }"
+      end
+
     conn =
       PhoenixTest.Playwright.evaluate(
         conn,
         """
         (async () => {
+          #{layout}
           await (#{BrowserEvidence.pin_viewport_chrome_script()})();
           const header = document.querySelector('#site-header[data-acceptance-pinned-position]:has(nav details[open])');
           // A static header drops its z-index and paints an open menu behind the page.
@@ -69,6 +77,53 @@ defmodule PauseAiCaWeb.AtddEvidence do
         "(#{BrowserEvidence.unpin_viewport_chrome_script()})()"
       )
     end
+  end
+
+  # Preserve live choices in the saved HTML as well as the screenshot. The
+  # original value attributes may still describe the page before the click.
+  def capture_form_step(browser, filename, control, outcome, metadata, opts \\ []) do
+    browser = capture_full_page(browser, filename, opts)
+    html = captured_html(browser)
+    File.write!(Path.join("tmp/atdd/screenshots", filename <> ".html"), html)
+    record_step(filename, control, outcome, Map.put(metadata, "page_html", html))
+    browser
+  end
+
+  defp captured_html(browser) do
+    {:ok, html} =
+      PlaywrightEx.Frame.evaluate(browser.frame_id,
+        expression: ~S"""
+        (() => {
+          const snapshot = document.documentElement.cloneNode(true);
+          const originals = [...document.querySelectorAll('input,textarea,select')];
+          [...snapshot.querySelectorAll('input,textarea,select')].forEach((copy, index) => {
+            const original = originals[index];
+            if (copy.tagName === 'TEXTAREA') copy.textContent = original.value;
+            else if (copy.tagName === 'SELECT') [...copy.options].forEach((option, i) => {
+              if (original.options[i].selected) option.setAttribute('selected', 'selected');
+              else option.removeAttribute('selected');
+            });
+            else {
+              copy.setAttribute('value', original.value);
+              if (original.checked) copy.setAttribute('checked', 'checked');
+              else copy.removeAttribute('checked');
+            }
+          });
+          snapshot.querySelectorAll('script').forEach(node => node.remove());
+          snapshot.querySelectorAll('*').forEach(node => [...node.attributes].forEach(attr => {
+            if (attr.name.startsWith('on') || attr.name.startsWith('phx-')) node.removeAttribute(attr.name);
+          }));
+          snapshot.querySelectorAll('form').forEach(form => form.removeAttribute('action'));
+          snapshot.querySelectorAll('button,input[type=checkbox],input[type=radio],select').forEach(node => node.disabled = true);
+          snapshot.querySelectorAll('input,textarea').forEach(node => node.readOnly = true);
+          snapshot.querySelectorAll('a').forEach(node => { node.removeAttribute('href'); node.setAttribute('aria-disabled', 'true'); });
+          return '<!doctype html>' + snapshot.outerHTML;
+        })()
+        """,
+        timeout: 8_000
+      )
+
+    scrub_html(html)
   end
 
   def page_html(conn) do

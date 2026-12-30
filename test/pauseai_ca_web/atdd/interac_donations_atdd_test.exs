@@ -61,10 +61,12 @@ if System.get_env("ATDD") == "true" do
           |> click("#donate-link")
           |> assert_path(path)
           |> assert_has("[data-phx-main].phx-connected")
-          |> assert_has("#donate-interac:not([open]) > summary")
+          |> assert_has("button[popovertarget='donate-interac']:not(.pa-dialog-close)")
           |> refute_has("#interac-declaration-form")
           |> capture(scenario_id, "Interac section starts collapsed", "Open the Interac summary")
-          |> click("#donate-interac > summary")
+          |> click("button[popovertarget='donate-interac']:not(.pa-dialog-close)")
+          |> refute_has("#interac-declaration-form")
+          |> click("#interac-declaration summary")
           |> assert_has("#interac-declaration-form")
           |> assert_has("#donation-email", text: "pauseaicanada@proton.me")
           |> assert_anonymous_default()
@@ -74,7 +76,7 @@ if System.get_env("ATDD") == "true" do
             "Enter private matching details and choose the acknowledgement preference"
           )
           |> fill_in(tr(locale, "Name shown on transfer"), with: "Synthetic bank sender")
-          |> assert_has("#donate-interac[open]")
+          |> assert_has("#donate-interac:popover-open")
           |> fill_in(tr(locale, "Contact email"), with: email)
           |> fill_in(tr(locale, "Amount (CAD)"), with: "25.50")
           |> select(tr(locale, "Anonymous donation"),
@@ -218,49 +220,7 @@ if System.get_env("ATDD") == "true" do
       }
 
       AcceptanceHarness.Evidence.record_pending_step(filename, control, outcome, metadata)
-      browser = AtddEvidence.capture_full_page(browser, filename)
-
-      html = captured_html(browser) |> AtddEvidence.scrub_html()
-      File.write!(Path.join("tmp/atdd/screenshots", filename <> ".html"), html)
-      AtddEvidence.record_step(filename, control, outcome, Map.put(metadata, "page_html", html))
-      browser
-    end
-
-    defp captured_html(browser) do
-      PhoenixTest.Playwright.evaluate(
-        browser,
-        ~S"""
-        (() => {
-          const snapshot = document.documentElement.cloneNode(true);
-          const originals = [...document.querySelectorAll('input,textarea,select')];
-          [...snapshot.querySelectorAll('input,textarea,select')].forEach((copy, index) => {
-            const original = originals[index];
-            if (copy.tagName === 'TEXTAREA') copy.textContent = original.value;
-            else if (copy.tagName === 'SELECT') [...copy.options].forEach((option, i) => {
-              if (original.options[i].selected) option.setAttribute('selected', 'selected');
-              else option.removeAttribute('selected');
-            });
-            else {
-              copy.setAttribute('value', original.value);
-              if (original.checked) copy.setAttribute('checked', 'checked');
-              else copy.removeAttribute('checked');
-            }
-          });
-          snapshot.querySelectorAll('script').forEach(node => node.remove());
-          snapshot.querySelectorAll('*').forEach(node => [...node.attributes].forEach(attr => {
-            if (attr.name.startsWith('on') || attr.name.startsWith('phx-')) node.removeAttribute(attr.name);
-          }));
-          snapshot.querySelectorAll('form').forEach(form => form.removeAttribute('action'));
-          snapshot.querySelectorAll('button,input[type=checkbox],input[type=radio],select').forEach(node => node.disabled = true);
-          snapshot.querySelectorAll('input,textarea').forEach(node => node.readOnly = true);
-          snapshot.querySelectorAll('a').forEach(node => { node.removeAttribute('href'); node.setAttribute('aria-disabled', 'true'); });
-          return '<!doctype html>' + snapshot.outerHTML;
-        })()
-        """,
-        &Process.put(:interac_snapshot_html, &1)
-      )
-
-      Process.get(:interac_snapshot_html)
+      AtddEvidence.capture_form_step(browser, filename, control, outcome, metadata)
     end
   end
 end

@@ -163,6 +163,7 @@ if System.get_env("ATDD") == "true" do
         v =
           v
           |> Browser.reload_page()
+          # Text typed before the page connects is replaced by the connected page.
           |> assert_has("[data-phx-main].phx-connected")
           |> assert_has("#note-#{n.id}")
           |> refute_has("#contact-#{late.id}")
